@@ -14,5 +14,6 @@ export { default as HttpRequest } from './request/HttpRequest.ts';
 export { default as ResolvingHttpRequest } from './request/ResolvingHttpRequest.ts';
 export { default as HttpResponseReader } from './response/HttpResponseReader.ts';
 export { default as HttpResponseSize } from './response/HttpResponseSize.ts';
+export { default as FileWriteError } from './support/FileWriteError.ts';
 export { default as HttpFormatter } from './support/HttpFormatter.ts';
 export { default as TimeoutError } from './support/TimeoutError.ts';

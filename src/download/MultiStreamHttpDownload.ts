@@ -5,6 +5,7 @@ import { HttpMethod } from '../http/HttpMethod.ts';
 import AsyncResolvingHttpRequest from '../request/AsyncResolvingHttpRequest.ts';
 import HttpResponseSize from '../response/HttpResponseSize.ts';
 import FileSystem from '../support/FileSystem.ts';
+import FileWriteError from '../support/FileWriteError.ts';
 import HttpDownload from './HttpDownload.ts';
 import type IHttpDownload from './IHttpDownload.ts';
 import Stream from './Stream.ts';
@@ -12,10 +13,10 @@ import Stream from './Stream.ts';
 /**
  * Downloads a single file in parallel by splitting it into byte-range segments,
  * each fetched by its own HttpDownload. It caps how many segments run at once,
- * retries transient stream failures after a delay while treating HTTP errors as
- * fatal, resumes from partially downloaded segment files, and joins the completed
- * segments into the final file. Requires a server that advertises byte-range
- * support.
+ * retries transient stream failures after a delay while treating HTTP and file
+ * write errors as fatal, resumes from partially downloaded segment files, and
+ * joins the completed segments into the final file. Requires a server that
+ * advertises byte-range support.
  */
 export default class MultiStreamHttpDownload implements IHttpDownload {
 	public get streams(): Stream[] {
@@ -343,7 +344,7 @@ export default class MultiStreamHttpDownload implements IHttpDownload {
 	}
 
 	private isFatalError(error: Error): boolean {
-		return error instanceof HttpError;
+		return error instanceof HttpError || error instanceof FileWriteError;
 	}
 
 	private startPausedStreamCheck(): void {
