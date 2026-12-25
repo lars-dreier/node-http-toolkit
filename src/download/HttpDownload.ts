@@ -1,9 +1,11 @@
 import * as fs from 'fs';
 import type * as http from 'http';
+import { pipeline } from 'stream';
 import HttpHeaderUtil from '../http/HttpHeaderUtil.ts';
 import { HttpMethod } from '../http/HttpMethod.ts';
 import AsyncResolvingHttpRequest from '../request/AsyncResolvingHttpRequest.ts';
 import HttpResponseSize from '../response/HttpResponseSize.ts';
+import FileWriteError from '../support/FileWriteError.ts';
 import TimeoutError from '../support/TimeoutError.ts';
 import type IHttpDownload from './IHttpDownload.ts';
 
@@ -196,7 +198,6 @@ export default class HttpDownload implements IHttpDownload {
 		this._downloadResponse = response;
 
 		response.on('data', (chunk: Buffer) => this.onResponseData(chunk));
-		response.on('error', (error: Error) => this.handleError(error));
 
 		if (this._timeout > 0) {
 			this._downloadResponse.setTimeout(this._timeout, () => this.onConnectionTimeout());
@@ -204,18 +205,37 @@ export default class HttpDownload implements IHttpDownload {
 
 		this.onStart?.(this);
 
-		try {
-			const file: fs.WriteStream = fs.createWriteStream(
-				this._destinationPath,
-				{ flags: this._fileAccessFlags }
-			);
-			file.on('close', () => this.onFileComplete());
-			response.pipe(file, { end: true });
-		}
-		catch (error) {
-			fs.unlinkSync(this._destinationPath);
-			this.handleError(error as Error);
-		}
+		this.writeToFile(response);
+	}
+
+	private writeToFile(response: http.IncomingMessage): void {
+		const file: fs.WriteStream = fs.createWriteStream(
+			this._destinationPath,
+			{ flags: this._fileAccessFlags }
+		);
+
+		// pipeline() destroys the file with the response's error when the response fails,
+		// so only an error on the file while the response is healthy is a write failure.
+		let writeError: FileWriteError | null = null;
+		file.once('error', (error: Error) => {
+			if (response.errored == null) {
+				writeError = new FileWriteError(this._destinationPath, error);
+			}
+		});
+
+		pipeline(response, file, (error: Error | null | undefined) => {
+			// The download was stopped or has already failed.
+			if (this._downloadResponse !== response) {
+				return;
+			}
+
+			if (error != null) {
+				this.handleError(writeError ?? error);
+			}
+			else {
+				this.onFileComplete();
+			}
+		});
 	}
 
 	private onResponseData(chunk: Buffer): void {
